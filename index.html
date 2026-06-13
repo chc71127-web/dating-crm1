@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系統化社交與約會 CRM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+    <div id="app" class="max-w-7xl mx-auto p-4 sm:p-6">
+        
+        <!-- 頂部導航 -->
+        <div class="flex flex-wrap space-x-4 mb-8 border-b border-gray-300 pb-4">
+            <button @click="currentTab = 'crm'" :class="{'text-blue-600 font-bold border-b-2 border-blue-600': currentTab === 'crm'}" class="pb-2 text-lg px-2">🎯 實戰追蹤與覆盤</button>
+            <button @click="currentTab = 'knowledge'" :class="{'text-blue-600 font-bold border-b-2 border-blue-600': currentTab === 'knowledge'}" class="pb-2 text-lg px-2">📚 SOP與知識庫修改</button>
+            <button @click="currentTab = 'mindset'" :class="{'text-blue-600 font-bold border-b-2 border-blue-600': currentTab === 'mindset'}" class="pb-2 text-lg px-2">🧘‍♂️ 心態建設</button>
+        </div>
+
+        <!-- 模組 1：實戰 CRM -->
+        <div v-if="currentTab === 'crm'">
+            <div class="bg-white p-6 rounded-lg shadow-sm border mb-6">
+                <h2 class="text-xl font-bold mb-4">新增互動對象</h2>
+                <div class="flex flex-wrap gap-4 mb-4">
+                    <input v-model="newGirl.name" type="text" placeholder="稱呼 / 暱稱" class="border p-2 rounded flex-1 min-w-[150px]">
+                    <select v-model="newGirl.source" class="border p-2 rounded flex-1 min-w-[150px]">
+                        <option disabled value="">選擇來源</option>
+                        <option v-for="src in sources" :key="src">{{ src }}</option>
+                    </select>
+                    <select v-model="newGirl.currentStage" class="border p-2 rounded flex-1 min-w-[150px]">
+                        <option disabled value="">目前評估階段</option>
+                        <option v-for="stage in knowledgeBase" :key="stage.id">{{ stage.title }}</option>
+                    </select>
+                    <button @click="addGirl" class="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700 font-bold">➕ 新增</button>
+                </div>
+            </div>
+
+            <!-- 名單列表 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div v-for="(girl, index) in girls" :key="girl.id" class="bg-white p-6 rounded-lg shadow-md border-t-4 border-blue-600">
+                    <div class="flex justify-between items-center mb-4 border-b pb-2">
+                        <h3 class="text-2xl font-bold text-gray-800">{{ girl.name }}</h3>
+                        <div class="flex gap-2 items-center">
+                            <span class="bg-gray-100 text-sm px-3 py-1 rounded-full text-gray-600">{{ girl.source }}</span>
+                            <button @click="removeGirl(index)" class="text-red-400 hover:text-red-600 text-sm ml-2">🗑️ 刪除</button>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="text-sm font-bold text-gray-700 block mb-1">主觀評估當前階段：</label>
+                        <select v-model="girl.currentStage" @change="saveData" class="w-full border p-2 rounded bg-blue-50 font-semibold text-blue-800">
+                            <option v-for="stage in knowledgeBase" :key="stage.id">{{ stage.title }}</option>
+                        </select>
+                        <p class="text-xs text-gray-500 mt-1">下方展開可檢視是否跳級或倒退</p>
+                    </div>
+
+                    <!-- 階段 SOP 檢核表 -->
+                    <div class="mb-4">
+                        <label class="text-sm font-bold text-gray-700 block mb-2">歷史推進與 SOP 檢核：</label>
+                        <div class="space-y-2">
+                            <div v-for="stage in knowledgeBase" :key="stage.id" class="border rounded bg-gray-50">
+                                <button @click="toggleStage(girl.id, stage.id)" class="w-full text-left px-4 py-2 font-semibold flex justify-between items-center hover:bg-gray-100">
+                                    <span>{{ stage.title }}</span>
+                                    <span class="text-xs bg-white px-2 py-1 rounded border">
+                                        進度: {{ getCompletedCount(girl, stage.id) }} / {{ stage.items.length }}
+                                    </span>
+                                </button>
+                                <div v-show="isStageOpen(girl.id, stage.id)" class="p-4 border-t bg-white space-y-2">
+                                    <label v-for="item in stage.items" :key="item.id" class="flex items-start space-x-3 cursor-pointer hover:bg-gray-50 p-1 rounded">
+                                        <input type="checkbox" :value="item.id" v-model="girl.completedSOPs" @change="saveData" class="mt-1 h-4 w-4 text-blue-600 rounded">
+                                        <span class="text-sm text-gray-700" :class="{'line-through text-gray-400': girl.completedSOPs.includes(item.id)}">{{ item.text }}</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="text-sm font-bold text-gray-700 block mb-1">覆盤與筆記：</label>
+                        <textarea v-model="girl.notes" @blur="saveData" rows="3" class="w-full border p-3 rounded text-sm bg-yellow-50" placeholder="例如：準備週末約去 吳留手串燒居酒屋..."></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 模組 2：階段與 SOP 知識庫 -->
+        <div v-if="currentTab === 'knowledge'">
+            <div class="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6 text-sm text-blue-800">
+                💡 這裡是你所有聊天的底層邏輯。修改後的內容會即時同步到實戰 CRM 的檢核表中。此版本的指標已精準對標實戰中的「兩性框架」與「吸引力張力」。
+            </div>
+
+            <div class="space-y-6">
+                <div v-for="(stage, stageIndex) in knowledgeBase" :key="stage.id" class="bg-white p-6 rounded-lg shadow-sm border">
+                    <div class="flex justify-between items-center mb-4">
+                        <input v-model="stage.title" @blur="saveData" class="text-xl font-bold w-1/2 border-b-2 border-transparent hover:border-gray-300 focus:border-blue-500 focus:outline-none bg-transparent">
+                        <button @click="removeStage(stageIndex)" class="text-red-500 text-sm hover:underline">刪除此階段</button>
+                    </div>
+
+                    <div class="space-y-3 mb-4">
+                        <div v-for="(item, itemIndex) in stage.items" :key="item.id" class="flex items-center space-x-2">
+                            <span class="text-gray-400">・</span>
+                            <input v-model="item.text" @blur="saveData" class="flex-1 border p-2 rounded text-sm hover:bg-gray-50 focus:bg-white" placeholder="輸入知識點或 SOP...">
+                            <button @click="removeItem(stage, itemIndex)" class="text-gray-400 hover:text-red-500 font-bold px-2">✕</button>
+                        </div>
+                    </div>
+                    
+                    <button @click="addItem(stage)" class="text-sm text-blue-600 font-semibold hover:underline bg-blue-50 px-3 py-1 rounded">＋ 新增知識點 / 指標</button>
+                </div>
+            </div>
+
+            <button @click="addStage" class="mt-6 w-full border-2 border-dashed border-gray-300 p-4 text-center text-gray-500 hover:bg-gray-50 hover:text-gray-800 font-bold rounded-lg transition">
+                ＋ 新增全新階段
+            </button>
+        </div>
+
+        <!-- 模組 3：心態筆記 -->
+        <div v-if="currentTab === 'mindset'">
+            <div class="bg-white p-6 rounded-lg shadow-sm border h-[80vh]">
+                <h2 class="text-xl font-bold mb-4">🧘‍♂️ 核心心態與自我覺察</h2>
+                <textarea v-model="mindset" @blur="saveData" class="w-full h-full border p-4 rounded text-base leading-relaxed bg-yellow-50 focus:outline-none focus:ring-2 focus:ring-yellow-400" placeholder="記錄你看影片的心得，提醒自己維持框架..."></textarea>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        // 精準對標實戰核心的 SOP 知識庫
+        const defaultKnowledgeBase = [
+            {
+                id: 'stage_1', title: '1. 開場 (短期長期通用)',
+                items: [
+                    { id: 's1_1', text: '打招呼（hi 或 hi + 她的名字/暱稱）' },
+                    { id: 's1_2', text: '發表達友善與好感的表情包 or 害羞表情' },
+                    { id: 's1_3', text: '提問&冷讀：推測對方的生活區域或常待哪個區' },
+                    { id: 's1_4', text: '點評她的朋友圈/照片第一印象' },
+                    { id: 's1_5', text: '找出你和她的共同點並點出' }
+                ]
+            },
+            {
+                id: 'stage_2', title: '2. 進男女框架 + 立人設',
+                items: [
+                    { id: 's2_1', text: '切入男女框架話題（星座、MBTI、人格、性格、愛好）' },
+                    { id: 's2_2', text: '聊深層情感（過往經歷、感情觀、喜歡的類型、彼此的第一印象）' },
+                    { id: 's2_3', text: '營造氛圍：適時且幽默地調侃妹子，不嚴肅' },
+                    { id: 's2_4', text: '營造氛圍：發可愛表情包（貓貓狗狗、卡通）' },
+                    { id: 's2_5', text: '營造氛圍：釋放可得性（誇獎好感，但不表達排他性/不需認準她）' },
+                    { id: 's2_6', text: '立人設：明確交代你是誰，你的職業與來這城市做什麼' },
+                    { id: 's2_7', text: '立人設：展現足夠豐滿的細節與吸引女人的價值點' }
+                ]
+            },
+            {
+                id: 'stage_3', title: '3. 判斷好感度等級',
+                items: [
+                    { id: 's3_1', text: '第一級：會接話、文字字數變多、回覆頻率增加' },
+                    { id: 's3_2', text: '第二級：發可愛表情包、聊天出現語氣詞（呢、呀、嘛）' },
+                    { id: 's3_3', text: '第三級：主動發消息，分享情緒與生活狀態' },
+                    { id: 's3_4', text: '第四級：不抗拒你的關係升級與試探' },
+                    { id: 's3_5', text: '第五級：不抗拒曖昧稱呼（寶寶、小豬、笨笨等）' },
+                    { id: 's3_6', text: '第六級：主動對你使用曖昧稱呼（叫你寶寶、老公等）' },
+                    { id: 's3_7', text: '第七級：主動進行帶有性張力的深度調情，或幻想雙方私下親密的互動場景' }
+                ]
+            },
+            {
+                id: 'stage_4', title: '4. 邀約與預期植入',
+                items: [
+                    { id: 's4_1', text: '詢問當下狀態：這幾天啥安排，或者當下在幹嘛' },
+                    { id: 's4_2', text: '直接邀約（需滿足好感度第二級以上，且客觀條件允許）' },
+                    { id: 's4_3', text: '間接邀約（有空一起出來玩呀），為後續鋪墊並植入預期' }
+                ]
+            }
+        ];
+
+        createApp({
+            data() {
+                return {
+                    currentTab: 'crm',
+                    sources: ['Tinder', 'Bumble', 'Omi', '探探', '生活圈/朋友介紹'],
+                    newGirl: { name: '', source: '', currentStage: '' },
+                    girls: [],
+                    knowledgeBase: [],
+                    mindset: '',
+                    openUIStages: {}
+                }
+            },
+            mounted() {
+                this.loadData();
+            },
+            methods: {
+                generateId() {
+                    return Math.random().toString(36).substr(2, 9);
+                },
+                addGirl() {
+                    if (this.newGirl.name && this.newGirl.source && this.newGirl.currentStage) {
+                        this.girls.unshift({
+                            id: 'g_' + this.generateId(),
+                            name: this.newGirl.name,
+                            source: this.newGirl.source,
+                            currentStage: this.newGirl.currentStage,
+                            completedSOPs: [],
+                            notes: ''
+                        });
+                        this.newGirl = { name: '', source: '', currentStage: '' };
+                        this.saveData();
+                    } else {
+                        alert('請填寫完整的新增資訊！');
+                    }
+                },
+                removeGirl(index) {
+                    if(confirm('確定要刪除這筆紀錄嗎？')) {
+                        this.girls.splice(index, 1);
+                        this.saveData();
+                    }
+                },
+                addStage() {
+                    this.knowledgeBase.push({
+                        id: 'stage_' + this.generateId(),
+                        title: '新階段 (點擊修改)',
+                        items: []
+                    });
+                    this.saveData();
+                },
+                removeStage(index) {
+                    if(confirm('確定刪除此階段？這會讓名單中相關的打勾紀錄失效。')) {
+                        this.knowledgeBase.splice(index, 1);
+                        this.saveData();
+                    }
+                },
+                addItem(stage) {
+                    stage.items.push({
+                        id: 'item_' + this.generateId(),
+                        text: ''
+                    });
+                    this.saveData();
+                },
+                removeItem(stage, index) {
+                    stage.items.splice(index, 1);
+                    this.saveData();
+                },
+                toggleStage(girlId, stageId) {
+                    const key = `${girlId}_${stageId}`;
+                    this.openUIStages[key] = !this.openUIStages[key];
+                },
+                isStageOpen(girlId, stageId) {
+                    return !!this.openUIStages[`${girlId}_${stageId}`];
+                },
+                getCompletedCount(girl, stageId) {
+                    const stage = this.knowledgeBase.find(s => s.id === stageId);
+                    if(!stage) return 0;
+                    return stage.items.filter(item => girl.completedSOPs.includes(item.id)).length;
+                },
+                saveData() {
+                    const dataToSave = {
+                        girls: this.girls,
+                        knowledgeBase: this.knowledgeBase,
+                        mindset: this.mindset
+                    };
+                    localStorage.setItem('datingCrmV4', JSON.stringify(dataToSave));
+                },
+                loadData() {
+                    const savedData = localStorage.getItem('datingCrmV4');
+                    if (savedData) {
+                        const parsed = JSON.parse(savedData);
+                        this.girls = parsed.girls || [];
+                        this.knowledgeBase = parsed.knowledgeBase || defaultKnowledgeBase;
+                        this.mindset = parsed.mindset || '';
+                    } else {
+                        this.knowledgeBase = JSON.parse(JSON.stringify(defaultKnowledgeBase));
+                        this.girls = [
+                            { 
+                                id: 'g_demo1', name: '小雅 (範例)', source: 'Bumble', currentStage: '4. 邀約與預期植入', completedSOPs: ['s1_1', 's1_3', 's2_1', 's2_6', 's3_1', 's3_3'], 
+                                notes: '她對MBTI話題很有共鳴，預計週末邀約去跑咖。' 
+                            }
+                        ];
+                        this.saveData();
+                    }
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
